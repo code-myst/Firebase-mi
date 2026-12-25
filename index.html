@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firestore ঘাট — ডাটা ম্যানেজার</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f3;--card:#fff;--ink:#12282c;--line:#c5d5d6;--main:#0b6e75;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1d20;--card:#172b2f;--ink:#e4f0f0;--line:#31494d;--main:#2b9aa0;--bad:#ff7b72;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hind Siliguri",sans-serif}
+header{background:var(--main);color:#fff;padding:12px 16px;font-size:22px;font-weight:700}
+main{display:grid;grid-template-columns:320px 1fr;gap:14px;padding:14px;align-items:start}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px;min-width:0}
+h2{font-size:17px;margin:0 0 8px}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+input,select,textarea{width:100%;margin-bottom:8px}
+input[type=checkbox]{width:auto;margin:0}
+textarea{font:13px/1.45 monospace}
+button{cursor:pointer;margin:0 4px 6px 0}
+button.go{background:var(--main);border-color:var(--main);color:#fff}
+button.del{color:var(--bad)}
+.doc{border-top:1px solid var(--line);padding:8px 0}
+.doc label{display:flex;gap:8px;align-items:center;font-weight:600;word-break:break-all}
+pre{margin:6px 0;max-height:120px;overflow:auto;font-size:12px}
+dialog{width:min(640px,94vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+#msg{position:sticky;bottom:0;background:var(--ink);color:var(--bg);padding:8px 16px}
+#msg:empty{display:none}
+</style>
+</head>
+<body>
+<header>Firestore ঘাট</header>
+<main>
+<div>
+  <section>
+    <h2>লগইন</h2>
+    <select id="hub" title="লগইনের প্রজেক্ট"></select>
+    <button id="login" class="go">Google দিয়ে লগইন</button>
+    <div id="who">লগইন করা নেই</div>
+  </section>
+  <section>
+    <h2>যে প্রজেক্ট দেখবেন</h2>
+    <select id="projects"></select>
+    <button id="cols" class="go">সব কালেকশন দেখুন</button>
+    <button id="removeProject" class="del">কনফিগ মুছুন</button>
+  </section>
+  <section>
+    <h2>নতুন কনফিগ</h2>
+    <input id="pname" placeholder="নাম (যেমন: পুরোনো শপ)">
+    <textarea id="config" rows="7" placeholder="const firebaseConfig = { ... };"></textarea>
+    <button id="saveProject">সেভ করুন</button>
+  </section>
+</div>
+<div>
+  <section>
+    <h2>কালেকশন</h2>
+    <div id="list">লগইন করে ‘সব কালেকশন দেখুন’ চাপুন।</div>
+    <input id="path" placeholder="পাথ: products বা users/abc/orders">
+    <button id="load">পাথ খুলুন</button>
+    <button id="add">নতুন ডকুমেন্ট</button>
+  </section>
+  <section>
+    <button id="copyDb">পুরো ডাটাবেস কপি</button>
+    <button id="copyCol">এই কালেকশন কপি</button>
+    <button id="copySel">সিলেক্টেড কপি</button>
+    <button id="paste" class="go">পেস্ট</button>
+    <button id="delSel" class="del">সিলেক্টেড ডিলিট</button>
+    <label><input type="checkbox" id="overwrite"> একই ID থাকলে ওভাররাইট করো</label>
+    <div id="clipInfo">ক্লিপবোর্ড খালি</div>
+    <div id="docs"></div>
+  </section>
+</div>
+</main>
+<div id="msg" role="status"></div>
+
+<dialog id="editor">
+  <h2>ডকুমেন্ট</h2>
+  <input id="docId" placeholder="ডকুমেন্ট ID (খালি রাখলে অটো)">
+  <textarea id="json" rows="16"></textarea>
+  <button id="saveDoc" class="go">সেভ করুন</button>
+  <button id="close">বন্ধ করুন</button>
+  <div id="editErr" style="color:var(--bad)"></div>
+</dialog>
+
+<script type="module">
+const V = "https://www.gstatic.com/firebasejs/10.12.2/";
+const [A, U] = await Promise.all(["app","auth"].map(n => import(`${V}firebase-${n}.js`)));
+
+const $ = id => document.getElementById(id);
+const KEY = "fsghat.projects";
+let projects = [];
+try { projects = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+let token = "", shown = null, rows = [], clip = null, editing = null, busy = false;
+
+const say = t => $("msg").textContent = t;
+const store = () => localStorage.setItem(KEY, JSON.stringify(projects));
+const need = name => {
+  const p = projects.find(x => x.name === name);
+  if (!p) throw new Error("আগে একটা প্রজেক্ট সেভ করুন");
+  return p;
+};
+const pidNow = () => need($("projects").value).config.projectId;
+const root = pid => `projects/${pid}/databases/(default)/documents`;
+const url = (pid, path = "") => `https://firestore.googleapis.com/v1/${root(pid)}` +
+  (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "");
+
+async function api(address, method = "GET", body) {
+  if (!token) throw new Error("আগে লগইন করুন");
+  const res = await fetch(address, {
+    method,
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: body && JSON.stringify(body)
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(res.status === 401 ? "লগইনের মেয়াদ শেষ, আবার লগইন করুন" : out.error?.message || "এরর " + res.status);
+    e.status = res.status;
+    throw e;
+  }
+  return out;
+}
+
+async function collections(pid, docPath = "") {
+  const ids = [];
+  let pageToken;
+  do {
+    const out = await api(url(pid, docPath) + ":listCollectionIds", "POST", { pageSize: 100, pageToken });
+    ids.push(...(out.collectionIds || []));
+    pageToken = out.nextPageToken;
+  } while (pageToken);
+  return ids;
+}
+async function documents(pid, col) {
+  const all = [];
+  let next = "";
+  do {
+    const out = await api(`${url(pid, col)}?pageSize=300&showMissing=true&pageToken=${encodeURIComponent(next)}`);
+    for (const d of out.documents || []) {
+      // createTime না থাকলে ডকুমেন্টটা নেই, শুধু সাব-কালেকশন আছে
+      all.push({ id: d.name.split("/").pop(), fields: d.createTime ? d.fields || {} : null });
+    }
+    next = out.nextPageToken || "";
+  } while (next);
+  return all;
+}
+
+// REST টাইপ <-> সহজ JSON
+function plain(v) {
+  if ("nullValue" in v) return null;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) {
+    const n = Number(v.integerValue);
+    return Number.isSafeInteger(n) ? n : { __type: "int", v: v.integerValue };
+  }
+  if ("doubleValue" in v) {
+    const n = v.doubleValue;
+    return typeof n !== "number" || Number.isInteger(n) ? { __type: "double", v: n } : n;
+  }
+  if ("timestampValue" in v) return { __type: "timestamp", v: v.timestampValue };
+  if ("geoPointValue" in v) return { __type: "geo", v: v.geoPointValue };
+  if ("bytesValue" in v) return { __type: "bytes", v: v.bytesValue };
+  if ("referenceValue" in v) return { __type: "ref", v: v.referenceValue.split("/documents/")[1] };
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(plain);
+  return plainMap(v.mapValue.fields);
+}
+const plainMap = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, plain(v)]));
+function typed(x, pid) {
+  if (x === null) return { nullValue: null };
+  if (typeof x === "boolean") return { booleanValue: x };
+  if (typeof x === "string") return { stringValue: x };
+  if (typeof x === "number") return Number.isSafeInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
+  if (Array.isArray(x)) return { arrayValue: { values: x.map(y => typed(y, pid)) } };
+  const key = { int: "integerValue", double: "doubleValue", timestamp: "timestampValue", geo: "geoPointValue", bytes: "bytesValue" }[x.__type];
+  if (key) return { [key]: x.v };
+  if (x.__type === "ref") return { referenceValue: `${root(pid)}/${x.v}` };
+  return { mapValue: { fields: typedMap(x, pid) } };
+}
+const typedMap = (o, pid) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typed(v, pid)]));
+
+// রেফারেন্সগুলো নতুন প্রজেক্টের দিকে ঘোরানো
+function retarget(v, pid) {
+  if ("referenceValue" in v) return { referenceValue: `${root(pid)}/${v.referenceValue.split("/documents/")[1]}` };
+  if ("arrayValue" in v) return { arrayValue: { values: (v.arrayValue.values || []).map(x => retarget(x, pid)) } };
+  if ("mapValue" in v) return { mapValue: { fields: retargetMap(v.mapValue.fields, pid) } };
+  return v;
+}
+const retargetMap = (f, pid) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, retarget(v, pid)]));
+
+function chips(names, prefix) {
+  return names.map(n => {
+    const b = document.createElement("button");
+    b.textContent = prefix + n;
+    b.onclick = run(() => open(shown?.pid || pidNow(), prefix + n));
+    return b;
+  });
+}
+async function showCollections() {
+  const pid = pidNow();
+  reset();
+  say("কালেকশন খোঁজা হচ্ছে…");
+  const names = await collections(pid);
+  shown = { pid, col: "" };
+  $("list").replaceChildren(...chips(names, ""));
+  if (!names.length) $("list").textContent = "কোনো কালেকশন পাওয়া যায়নি।";
+  say(names.length + "টা কালেকশন");
+}
+
+async function open(pid, col) {
+  if (!col || col.split("/").length % 2 === 0) throw new Error("সঠিক কালেকশন পাথ লিখুন");
+  say("লোড হচ্ছে…");
+  const docs = await documents(pid, col);
+  shown = { pid, col };
+  $("path").value = col;
+  $("docs").textContent = "";
+  rows = docs.map(d => {
+    const el = document.createElement("div");
+    el.className = "doc";
+    el.innerHTML = `<label><input type="checkbox"><span></span></label><pre></pre><button>সাব-কালেকশন</button><button>এডিট</button><button class="del">ডিলিট</button><div></div>`;
+    el.querySelector("span").textContent = `${col}/${d.id}`;
+    el.querySelector("pre").textContent = d.fields ? JSON.stringify(plainMap(d.fields), null, 2) : "(ফিল্ড নেই, শুধু সাব-কালেকশন)";
+    const row = { ...d, box: el.querySelector("input") };
+    const [sub, edit, del] = el.querySelectorAll("button");
+    sub.onclick = run(async () => {
+      const names = await collections(pid, `${col}/${d.id}`);
+      el.lastChild.replaceChildren(...chips(names, `${col}/${d.id}/`));
+      if (!names.length) el.lastChild.textContent = "সাব-কালেকশন নেই";
+    });
+    edit.onclick = run(() => openEditor(row));
+    del.onclick = run(() => remove([row]));
+    $("docs").append(el);
+    return row;
+  });
+  say(rows.length + "টা ডকুমেন্ট");
+}
+
+function openEditor(row) {
+  if (!shown?.col) throw new Error("আগে একটা কালেকশন খুলুন");
+  editing = row;
+  $("docId").value = row?.id || "";
+  $("docId").disabled = !!row;
+  $("json").value = JSON.stringify(plainMap(row?.fields), null, 2);
+  $("editErr").textContent = "";
+  $("editor").showModal();
+}
+async function saveDoc() {
+  try {
+    const data = JSON.parse($("json").value);
+    if (!data || Array.isArray(data) || typeof data !== "object") throw new Error("JSON অবশ্যই { } অবজেক্ট হতে হবে");
+    const id = $("docId").value.trim() || crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+    if (id.includes("/")) throw new Error("ID-তে / দেওয়া যাবে না");
+    const q = editing ? "" : "?currentDocument.exists=false";
+    await api(url(shown.pid, `${shown.col}/${id}`) + q, "PATCH", { fields: typedMap(data, shown.pid) });
+    $("editor").close();
+    await open(shown.pid, shown.col);
+    say("সেভ হয়েছে");
+  } catch (e) { $("editErr").textContent = e.message; }
+}
+
+async function remove(list) {
+  if (!list.length) throw new Error("কিছু সিলেক্ট করা নেই");
+  const { pid, col } = shown;
+  if (!confirm(`${pid} → ${col} থেকে ${list.length}টা ডকুমেন্ট ডিলিট করবেন? আর ফেরত আসবে না।`)) return;
+  for (const r of list) await api(url(pid, `${col}/${r.id}`), "DELETE");
+  await open(pid, col);
+  say("ডিলিট হয়েছে (সাব-কালেকশন থেকে যায়)");
+}
+
+// ডকুমেন্ট আর তার নিচের সবকিছু পড়া
+async function walk(pid, base, rel, docs, out) {
+  for (const d of docs) {
+    const r = rel + d.id;
+    if (d.fields) out.push({ path: r, fields: d.fields });
+    say(`পড়া হচ্ছে… ${out.length}`);
+    for (const c of await collections(pid, base + d.id)) {
+      await walk(pid, `${base}${d.id}/${c}/`, `${r}/${c}/`, await documents(pid, `${base}${d.id}/${c}`), out);
+    }
+  }
+}
+async function copy(mode) {
+  const items = [];
+  if (mode === "db") {
+    const pid = pidNow();
+    for (const c of await collections(pid)) await walk(pid, c + "/", c + "/", await documents(pid, c), items);
+  } else {
+    if (!shown?.col) throw new Error("আগে একটা কালেকশন খুলুন");
+    const { pid, col } = shown;
+    const picked = mode === "sel" ? rows.filter(r => r.box.checked) : await documents(pid, col);
+    await walk(pid, col + "/", "", picked, items);
+  }
+  if (!items.length) throw new Error("কপি করার কিছু নেই");
+  clip = { mode, items };
+  $("clipInfo").textContent = `ক্লিপবোর্ড: ${items.length}টা ডকুমেন্ট${mode === "db" ? " (পুরো ডাটাবেস)" : ""}`;
+  say("কপি হয়েছে। এবার অন্য প্রজেক্ট বেছে ‘পেস্ট’ চাপুন।");
+}
+async function paste() {
+  if (!clip) throw new Error("ক্লিপবোর্ড খালি");
+  const pid = pidNow(), over = $("overwrite").checked;
+  let base = "";
+  if (clip.mode !== "db") {
+    base = $("path").value.trim().replace(/^\/|\/$/g, "");
+    if (!base || base.split("/").length % 2 === 0) throw new Error("কোন কালেকশনে পেস্ট করবেন, পাথ ঘরে লিখুন");
+    base += "/";
+  }
+  if (!confirm(`${pid} → ${base || "ডাটাবেসের রুট"} এ ${clip.items.length}টা ডকুমেন্ট পেস্ট করবেন?${over ? " একই ID ওভাররাইট হবে।" : ""}`)) return;
+  let done = 0, skipped = 0;
+  for (const item of clip.items) {
+    try {
+      await api(url(pid, base + item.path) + (over ? "" : "?currentDocument.exists=false"), "PATCH", { fields: retargetMap(item.fields, pid) });
+      say(`পেস্ট হচ্ছে… ${++done}/${clip.items.length}`);
+    } catch (e) {
+      if (!over && e.status === 409) skipped++;
+      else throw new Error(`${done}টা পেস্ট হওয়ার পর থেমেছে: ${e.message}`);
+    }
+  }
+  say(`${done}টা পেস্ট হয়েছে, ${skipped}টা আগে থেকেই ছিল`);
+}
+
+function parseConfig(text) {
+  const c = {};
+  for (const [, k, v] of text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)) c[k] = v;
+  if (!c.apiKey || !c.projectId) throw new Error("কনফিগে apiKey আর projectId পাওয়া যায়নি");
+  return c;
+}
+function reset() {
+  shown = null; rows = [];
+  $("docs").textContent = ""; $("list").textContent = ""; $("path").value = "";
+}
+function listProjects() {
+  for (const id of ["hub", "projects"]) {
+    const old = $(id).value;
+    $(id).replaceChildren(...projects.map(p => new Option(`${p.name} (${p.config.projectId})`, p.name)));
+    if (projects.some(p => p.name === old)) $(id).value = old;
+  }
+}
+function run(fn) {
+  return async () => {
+    if (busy) return say("আগের কাজটা শেষ হোক…");
+    busy = true;
+    try { await fn(); } catch (e) { say(e.message); }
+    busy = false;
+  };
+}
+
+$("login").onclick = run(async () => {
+  const p = need($("hub").value);
+  const app = A.getApps().find(a => a.name === p.name) || A.initializeApp(p.config, p.name);
+  const provider = new U.GoogleAuthProvider();
+  provider.addScope("https://www.googleapis.com/auth/datastore");
+  const result = await U.signInWithPopup(U.getAuth(app), provider);
+  token = U.GoogleAuthProvider.credentialFromResult(result).accessToken;
+  $("who").textContent = "লগইন: " + result.user.email;
+  say("লগইন হয়েছে");
+});
+$("saveProject").onclick = run(() => {
+  const name = $("pname").value.trim();
+  if (!name) throw new Error("প্রজেক্টের একটা নাম দিন");
+  if (projects.some(p => p.name === name)) throw new Error("এই নাম আগে থেকেই আছে");
+  projects.push({ name, config: parseConfig($("config").value) });
+  store(); $("pname").value = $("config").value = ""; listProjects(); say("কনফিগ সেভ হয়েছে");
+});
+$("removeProject").onclick = run(() => {
+  const name = $("projects").value;
+  if (!name || !confirm(`“${name}” কনফিগ মুছবেন? ডাটাবেসের ডাটা থাকবে।`)) return;
+  projects = projects.filter(p => p.name !== name);
+  store(); listProjects(); reset();
+});
+$("projects").onchange = reset;
+$("cols").onclick = run(showCollections);
+$("load").onclick = run(() => open(pidNow(), $("path").value.trim().replace(/^\/|\/$/g, "")));
+$("add").onclick = run(() => openEditor(null));
+$("saveDoc").onclick = saveDoc;
+$("close").onclick = () => $("editor").close();
+$("copyDb").onclick = run(() => copy("db"));
+$("copyCol").onclick = run(() => copy("col"));
+$("copySel").onclick = run(() => copy("sel"));
+$("paste").onclick = run(paste);
+$("delSel").onclick = run(() => remove(rows.filter(r => r.box.checked)));
+listProjects();
+</script>
+</body>
+</html>
