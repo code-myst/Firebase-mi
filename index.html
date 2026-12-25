@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firestore Studio — CMS</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+
+:root{
+  color-scheme:light;
+  --bg:#f5f6fb;--surface:#fff;--surface-2:#f8f9fc;--ink:#172033;
+  --muted:#748097;--line:#e6e9f0;--primary:#6658d3;--primary-dark:#5144bd;
+  --primary-soft:#efedff;--sidebar:#17172b;--sidebar-muted:#a5a5c2;
+  --danger:#d84b5b;--success:#16866a;--shadow:0 8px 28px rgba(26,31,55,.06);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
+button,input,select,textarea{font:inherit}
+input,select,textarea{width:100%;min-width:0;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px;outline:none;transition:border-color .18s,box-shadow .18s}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(102,88,211,.12)}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--primary);vertical-align:middle}
+textarea{font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+button{border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);padding:9px 13px;font-weight:600;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+button:hover{border-color:#c9c4f5;background:var(--surface-2)}
+button:active{transform:translateY(1px)}
+.go{background:var(--primary);border-color:var(--primary);color:#fff}
+.go:hover{background:var(--primary-dark);border-color:var(--primary-dark);color:#fff}
+.del{color:var(--danger)}
+aside{background:var(--sidebar);padding:24px 16px 18px;display:flex;flex-direction:column;gap:13px;min-height:100vh;color:#fff}
+aside h1{font-size:19px;letter-spacing:-.4px;margin:0 0 8px;padding:0 9px;color:#fff}
+aside h1:before{content:"F";display:inline-grid;place-items:center;width:30px;height:30px;margin-right:10px;border-radius:9px;background:linear-gradient(135deg,#8c7cff,#5c4dc8);font-size:16px;vertical-align:middle}
+aside select{background:#24243d;border-color:#373752;color:#fff}
+aside .go{width:100%;text-align:left;padding:11px 12px}
+#list{flex:1;overflow:auto;color:var(--sidebar-muted);padding:5px 0}
+#list:empty:after{content:"আপনার কালেকশন এখানে দেখা যাবে";display:block;padding:12px 9px;color:#8585a4;font-size:12px}
+#list button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#c2c2d8;padding:9px 11px;margin:2px 0;font-weight:500}
+#list button:before{content:"▦";margin-right:10px;color:#8982e8}
+#list button:hover,#list button.on{background:#2c2a4b;color:#fff}
+aside #copyDb,aside #openSet{width:100%;text-align:left;background:#24243d;border-color:#393953;color:#e7e6f5}
+aside #copyDb:hover,aside #openSet:hover{background:#302f50}
+main{padding:30px clamp(16px,3vw,42px);min-width:0;max-width:1600px;width:100%;margin:0 auto}
+main:before{content:"Database workspace";display:block;font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--primary);margin:0 0 5px}
+main .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+main .bar:first-of-type{margin-bottom:22px}
+main .bar input:not([type=checkbox]){flex:1;min-width:180px}
+main .bar:first-of-type input{font-size:15px;padding:12px 14px}
+#search{max-width:340px}
+#clipInfo{font-size:12px;color:var(--muted);padding:2px 0 12px}
+#subs{color:var(--muted);font-size:13px}
+#docs{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:auto;box-shadow:var(--shadow);min-height:230px}
+#docs p{padding:34px 22px;margin:0;color:var(--muted);text-align:center}
+table{width:100%;border-collapse:collapse}
+th,td{padding:13px 14px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+th{background:var(--surface-2);font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);cursor:pointer;position:sticky;top:0}
+tbody tr:hover{background:#fafaff}
+tbody tr:last-child td{border-bottom:0}
+td img{height:38px;max-width:70px;object-fit:cover;border-radius:7px;vertical-align:middle}
+td button{padding:6px 9px;margin-right:4px;font-size:12px}
+label{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+dialog{width:min(640px,94vw);max-height:90vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 24px 80px rgba(12,16,35,.25)}
+dialog::backdrop{background:rgba(17,20,39,.55);backdrop-filter:blur(3px)}
+dialog h2{font-size:19px;letter-spacing:-.3px;margin:0 0 15px}
+dialog h2:not(:first-child){margin-top:24px}
+dialog input,dialog select,dialog textarea{margin-bottom:9px}
+dialog button{margin:4px 4px 4px 0}
+#who{font-size:13px;color:var(--muted);padding:5px 0}
+.field{border-top:1px solid var(--line);padding:12px 0}
+.field .bar{display:flex;gap:7px;margin:0 0 8px}
+.field .bar input{flex:1}
+.field img{max-width:100%;max-height:150px;border-radius:8px;margin-top:8px}
+#msg{position:fixed;right:22px;bottom:20px;max-width:min(420px,90vw);background:#20213a;color:#fff;padding:11px 16px;border-radius:10px;box-shadow:var(--shadow);z-index:10}
+#msg:empty{display:none}
+#menu{display:none}
+@media(max-width:760px){
+ body{display:block}
+ aside{display:none;min-height:auto;max-height:75vh;overflow:auto}
+ body.nav aside{display:flex}
+ #menu{display:inline-block}
+ main{padding:22px 14px}
+ main:before{margin-bottom:10px}
+ main .bar{gap:7px}
+ main .bar button{font-size:12px;padding:8px 10px}
+ #search{max-width:none}
+ th,td{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+</style>
+</head>
+<body>
+<aside>
+  <h1>Firestore Studio</h1>
+  <select id="projects"></select>
+  <button id="cols" class="go">সব কালেকশন দেখুন</button>
+  <div id="list"></div>
+  <button id="copyDb">পুরো ডাটাবেস কপি</button>
+  <button id="openSet">সেটিংস ও লগইন</button>
+</aside>
+<main>
+    <div class="bar">
+    <button id="menu">☰ মেনু</button>
+    <input id="path" placeholder="পাথ: products বা users/abc/orders">
+    <button id="load">খুলুন</button>
+    <button id="add" class="go">নতুন যোগ করুন</button>
+  </div>
+  <div class="bar">
+    <input id="search" type="search" placeholder="লোড হওয়া ডাটায় খুঁজুন">
+    <button id="copySel">সিলেক্টেড কপি</button>
+    <button id="copyCol">কালেকশন কপি</button>
+    <button id="paste">পেস্ট</button>
+    <button id="delSel" class="del">ডিলিট</button>
+    <label><input type="checkbox" id="overwrite"> ওভাররাইট</label>
+  </div>
+  <div id="clipInfo">ক্লিপবোর্ড খালি</div>
+  <div id="subs" class="bar"></div>
+  <div id="docs"><p>সেটিংস থেকে লগইন করে ‘সব কালেকশন দেখুন’ চাপুন।</p></div>
+</main>
+<div id="msg" role="status"></div>
+
+<dialog id="settings">
+  <h2>লগইন</h2>
+  <select id="hub"></select>
+  <button id="login" class="go">Google দিয়ে লগইন</button>
+  <div id="who">লগইন করা নেই</div>
+  <h2>নতুন কনফিগ</h2>
+  <input id="pname" placeholder="প্রজেক্টের নাম">
+  <textarea id="config" rows="7" placeholder="const firebaseConfig = { ... };"></textarea>
+  <button id="saveProject" class="go">সেভ করুন</button>
+  <button id="removeProject" class="del">বর্তমান কনফিগ মুছুন</button>
+  <button id="closeSet">বন্ধ করুন</button>
+  <p id="setMsg"></p>
+</dialog>
+
+<dialog id="editor">
+  <h2>ডকুমেন্ট</h2>
+  <input id="docId" placeholder="ডকুমেন্ট ID (খালি রাখলে অটো)">
+  <div id="fields"></div>
+  <button id="addField">+ নতুন ফিল্ড</button>
+  <button id="saveDoc" class="go">সেভ করুন</button>
+  <button id="close">বন্ধ করুন</button>
+  <div id="editErr" class="del"></div>
+</dialog>
+
+<script type="module">
+const V = "https://www.gstatic.com/firebasejs/10.12.2/";
+const [A, U] = await Promise.all(["app","auth"].map(n => import(`${V}firebase-${n}.js`)));
+
+const $ = id => document.getElementById(id);
+const KEY = "fsghat.projects";
+let projects = [];
+try { projects = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+let token = "", shown = null, rows = [], clip = null, editing = null, busy = false;
+
+const say = t => $("msg").textContent = $("setMsg").textContent = t;
+const store = () => localStorage.setItem(KEY, JSON.stringify(projects));
+const need = name => {
+  const p = projects.find(x => x.name === name);
+  if (!p) throw new Error("আগে একটা প্রজেক্ট সেভ করুন");
+  return p;
+};
+const pidNow = () => need($("projects").value).config.projectId;
+const root = pid => `projects/${pid}/databases/(default)/documents`;
+const url = (pid, path = "") => `https://firestore.googleapis.com/v1/${root(pid)}` +
+  (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "");
+
+async function api(address, method = "GET", body) {
+  if (!token) throw new Error("আগে লগইন করুন");
+  const res = await fetch(address, {
+    method,
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: body && JSON.stringify(body)
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(res.status === 401 ? "লগইনের মেয়াদ শেষ, আবার লগইন করুন" : out.error?.message || "এরর " + res.status);
+    e.status = res.status;
+    throw e;
+  }
+  return out;
+}
+
+async function collections(pid, docPath = "") {
+  const ids = [];
+  let pageToken;
+  do {
+    const out = await api(url(pid, docPath) + ":listCollectionIds", "POST", { pageSize: 100, pageToken });
+    ids.push(...(out.collectionIds || []));
+    pageToken = out.nextPageToken;
+  } while (pageToken);
+  return ids;
+}
+async function documents(pid, col) {
+  const all = [];
+  let next = "";
+  do {
+    const out = await api(`${url(pid, col)}?pageSize=300&showMissing=true&pageToken=${encodeURIComponent(next)}`);
+    for (const d of out.documents || []) {
+      // createTime না থাকলে ডকুমেন্টটা নেই, শুধু সাব-কালেকশন আছে
+      all.push({ id: d.name.split("/").pop(), fields: d.createTime ? d.fields || {} : null });
+          }
+    next = out.nextPageToken || "";
+  } while (next);
+  return all;
+}
+
+// REST টাইপ <-> সহজ JSON
+function plain(v) {
+  if ("nullValue" in v) return null;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) {
+    const n = Number(v.integerValue);
+    return Number.isSafeInteger(n) ? n : { __type: "int", v: v.integerValue };
+  }
+  if ("doubleValue" in v) {
+    const n = v.doubleValue;
+    return typeof n !== "number" || Number.isInteger(n) ? { __type: "double", v: n } : n;
+  }
+  if ("timestampValue" in v) return { __type: "timestamp", v: v.timestampValue };
+  if ("geoPointValue" in v) return { __type: "geo", v: v.geoPointValue };
+  if ("bytesValue" in v) return { __type: "bytes", v: v.bytesValue };
+  if ("referenceValue" in v) return { __type: "ref", v: v.referenceValue.split("/documents/")[1] };
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(plain);
+  return plainMap(v.mapValue.fields);
+}
+const plainMap = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, plain(v)]));
+function typed(x, pid) {
+  if (x === null) return { nullValue: null };
+  if (typeof x === "boolean") return { booleanValue: x };
+  if (typeof x === "string") return { stringValue: x };
+  if (typeof x === "number") return Number.isSafeInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
+  if (Array.isArray(x)) return { arrayValue: { values: x.map(y => typed(y, pid)) } };
+  const key = { int: "integerValue", double: "doubleValue", timestamp: "timestampValue", geo: "geoPointValue", bytes: "bytesValue" }[x.__type];
+  if (key) return { [key]: x.v };
+  if (x.__type === "ref") return { referenceValue: `${root(pid)}/${x.v}` };
+  return { mapValue: { fields: typedMap(x, pid) } };
+}
+const typedMap = (o, pid) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typed(v, pid)]));
+
+// রেফারেন্সগুলো নতুন প্রজেক্টের দিকে ঘোরানো
+function retarget(v, pid) {
+  if ("referenceValue" in v) return { referenceValue: `${root(pid)}/${v.referenceValue.split("/documents/")[1]}` };
+  if ("arrayValue" in v) return { arrayValue: { values: (v.arrayValue.values || []).map(x => retarget(x, pid)) } };
+  if ("mapValue" in v) return { mapValue: { fields: retargetMap(v.mapValue.fields, pid) } };
+  return v;
+}
+const retargetMap = (f, pid) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, retarget(v, pid)]));
+
+function chips(names, prefix) {
+  return names.map(n => {
+    const b = document.createElement("button");
+    b.textContent = prefix + n;
+    b.onclick = run(async () => { await open(shown?.pid || pidNow(), prefix + n); document.body.classList.remove("nav"); });
+    return b;
+  });
+}
+async function showCollections() {
+  const pid = pidNow();
+  reset();
+  say("কালেকশন খোঁজা হচ্ছে…");
+  const names = await collections(pid);
+  shown = { pid, col: "" };
+  $("list").replaceChildren(...chips(names, ""));
+  if (!names.length) $("list").textContent = "কোনো কালেকশন নেই";
+  say(names.length + "টা কালেকশন");
+}
+
+const make = (tag, props = {}, ...kids) => {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids);
+  return el;
+};
+const isImage = v => typeof v === "string" && /^https:\/\/\S+(\.(png|jpe?g|webp|gif|svg)(\?\S*)?$|\/image\/upload\/)/i.test(v);
+let sortKey = "", sortDir = 1;
+
+async function open(pid, col) {
+  if (!col || col.split("/").length % 2 === 0) throw new Error("সঠিক কালেকশন পাথ লিখুন");
+  say("লোড হচ্ছে…");
+  const docs = await documents(pid, col);
+  shown = { pid, col };
+  $("path").value = col;
+  $("search").value = ""; $("subs").textContent = ""; sortKey = "";
+  rows = docs.map(d => ({ ...d, view: plainMap(d.fields), box: make("input", { type: "checkbox" }) }));
+  for (const b of $("list").children) b.classList.toggle("on", b.textContent === col);
+  render();
+  say(rows.length + "টা ডকুমেন্ট");
+}
+
+function render() {
+  const q = $("search").value.toLowerCase();
+  const list = rows.filter(r => {
+    const hit = (r.id + JSON.stringify(r.view)).toLowerCase().includes(q);
+    if (!hit) r.box.checked = false; // লুকানো সারি সিলেক্টেড থাকবে না
+    return hit;
+  });
+  const val = r => sortKey === "ID" ? r.id : r.view[sortKey];
+  const text = x => x === undefined ? "" : typeof x === "object" && x ? String(x.v ?? JSON.stringify(x)) : String(x);
+  if (sortKey) list.sort((a, b) => sortDir * text(val(a)).localeCompare(text(val(b)), "bn", { numeric: true }));
+  if (!list.length) return $("docs").replaceChildren(make("p", { textContent: "কোনো ডকুমেন্ট পাওয়া যায়নি।" }));
+  const keys = [...new Set(rows.flatMap(r => Object.keys(r.view)))].slice(0, 5);
+  const all = make("input", { type: "checkbox", title: "সব সিলেক্ট" });
+  all.onchange = () => list.forEach(r => r.box.checked = all.checked);
+  const heads = ["ID", ...keys].map(k => make("th", { textContent: k, onclick: () => {
+    sortDir = sortKey === k ? -sortDir : 1; sortKey = k; render();
+  } }));
+    const body = list.map(r => {
+    const cells = keys.map(k => {
+      const v = r.view[k];
+      return make("td", {}, isImage(v) ? make("img", { src: v, alt: k }) : text(v));
+    });
+    const actions = make("td", {},
+      make("button", { textContent: "এডিট", onclick: run(() => openEditor(r)) }),
+      make("button", { textContent: "সাব", title: "সাব-কালেকশন", onclick: run(async () => {
+        const base = `${shown.col}/${r.id}`;
+        const names = await collections(shown.pid, base);
+        $("subs").replaceChildren(r.id + ": ", ...(names.length ? chips(names, base + "/") : ["সাব-কালেকশন নেই"]));
+      }) }),
+      make("button", { textContent: "ডিলিট", className: "del", onclick: run(() => remove([r])) }));
+    return make("tr", {}, make("td", {}, r.box), make("td", { textContent: r.id }), ...cells, actions);
+  });
+  $("docs").replaceChildren(make("table", {},
+    make("thead", {}, make("tr", {}, make("th", {}, all), ...heads, make("th"))),
+    make("tbody", {}, ...body)));
+}
+
+// ফর্ম এডিটর
+let fieldRows = [];
+const pad = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 23);
+function addField(name = "", raw) {
+  const v = raw ? plain(raw) : "";
+  const kind = typeof v === "string" ? "text" : typeof v === "number" ? "number" : typeof v === "boolean" ? "bool"
+    : v?.__type === "timestamp" ? "date" : "json";
+  const key = make("input", { value: name, placeholder: "ফিল্ডের নাম", readOnly: !!raw });
+  const type = make("select", {}, ...[["text","লেখা"],["number","সংখ্যা"],["bool","হ্যাঁ/না"],["date","তারিখ"],["json","JSON"]]
+    .map(([a, b]) => new Option(b, a)));
+  type.value = kind;
+  const holder = make("div");
+  const row = { key, type, raw, dirty: !raw };
+  const draw = value => {
+    const t = type.value;
+    const input = t === "bool" ? make("input", { type: "checkbox", checked: value === true })
+      : t === "date" ? make("input", { type: "datetime-local", step: "0.001", value: value?.v ? pad(new Date(value.v)) : "" })
+      : t === "number" ? make("input", { type: "number", step: "any", value: typeof value === "number" ? value : "" })
+      : make("textarea", { rows: t === "json" ? 5 : 2, value: t === "json" ? JSON.stringify(value, null, 2) : typeof value === "string" ? value : "" });
+    input.oninput = () => row.dirty = true;
+    row.input = input;
+    holder.replaceChildren(input);
+    if (isImage(value)) holder.append(make("img", { src: value, alt: name }));
+  };
+  draw(v);
+  type.onchange = () => { row.dirty = true; draw(""); };
+  const el = make("div", { className: "field" });
+  const drop = make("button", { textContent: "বাদ", className: "del", onclick: () => { fieldRows = fieldRows.filter(x => x !== row); el.remove(); } });
+  el.append(make("div", { className: "bar" }, key, type, drop), holder);
+  fieldRows.push(row);
+  $("fields").append(el);
+}
+function valueOf(row) {
+  if (!row.dirty) return row.raw; // না বদলালে আসল মানই থাকবে
+  const { input, type, raw } = row, x = input.value;
+  if (type.value === "text") return { stringValue: x };
+  if (type.value === "bool") return { booleanValue: input.checked };
+  if (type.value === "json") return typed(JSON.parse(x), shown.pid);
+  if (x === "") throw new Error(`“${row.key.value}” ঘরটা খালি`);
+  if (type.value === "date") return { timestampValue: new Date(x).toISOString() };
+  return raw && "doubleValue" in raw ? { doubleValue: Number(x) } : typed(Number(x), shown.pid);
+}
+function openEditor(row) {
+  if (!shown?.col) throw new Error("আগে একটা কালেকশন খুলুন");
+  editing = row;
+  $("docId").value = row?.id || "";
+  $("docId").disabled = !!row;
+  $("fields").textContent = ""; fieldRows = [];
+  for (const [k, v] of Object.entries(row?.fields || {})) addField(k, v);
+  if (!row) addField();
+  $("editErr").textContent = "";
+  $("editor").showModal();
+}
+async function saveDoc() {
+  try {
+    const fields = {};
+    for (const r of fieldRows) {
+      const k = r.key.value.trim();
+      if (!k) continue;
+      if (Object.hasOwn(fields, k)) throw new Error(`“${k}” নামে দুটো ফিল্ড আছে`);
+      fields[k] = valueOf(r);
+    }
+    const id = $("docId").value.trim() || crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+    if (id.includes("/")) throw new Error("ID-তে / দেওয়া যাবে না");
+    const q = editing ? "" : "?currentDocument.exists=false";
+    await api(url(shown.pid, `${shown.col}/${id}`) + q, "PATCH", { fields });
+    $("editor").close();
+    await open(shown.pid, shown.col);
+    say("সেভ হয়েছে");
+  } catch (e) { $("editErr").textContent = e.message; }
+}
+
+async function remove(list) {
+  if (!list.length) throw new Error("কিছু সিলেক্ট করা নেই");
+  const { pid, col } = shown;
+  if (!confirm(`${pid} → ${col} থেকে ${list.length}টা ডকুমেন্ট ডিলিট করবেন? আর ফেরত আসবে না।`)) return;
+  for (const r of list) await api(url(pid, `${col}/${r.id}`), "DELETE");
+  await open(pid, col);
+  say("ডিলিট হয়েছে (সাব-কালেকশন থেকে যায়)");
+}
+
+// ডকুমেন্ট আর তার নিচের সবকিছু পড়া
+async function walk(pid, base, rel, docs, out) {
+  for (const d of docs) {
+    const r = rel + d.id;
+    if (d.fields) out.push({ path: r, fields: d.fields });
+    say(`পড়া হচ্ছে… ${out.length}`);
+    for (const c of await collections(pid, base + d.id)) {
+      await walk(pid, `${base}${d.id}/${c}/`, `${r}/${c}/`, await documents(pid, `${base}${d.id}/${c}`), out);
+    }
+  }
+}
+async function copy(mode) {
+  const items = [];
+  if (mode === "db") {
+    const pid = pidNow();
+    for (const c of await collections(pid)) await walk(pid, c + "/", c + "/", await documents(pid, c), items);
+  } else {
+    if (!shown?.col) throw new Error("আগে একটা কালেকশন খুলুন");
+    const { pid, col } = shown;
+    const picked = mode === "sel" ? rows.filter(r => r.box.checked) : await documents(pid, col);
+    await walk(pid, col + "/", "", picked, items);
+  }
+  if (!items.length) throw new Error("কপি করার কিছু নেই");
+  clip = { mode, items };
+  $("clipInfo").textContent = `ক্লিপবোর্ড: ${items.length}টা ডকুমেন্ট${mode === "db" ? " (পুরো ডাটাবেস)" : ""}`;
+  say("কপি হয়েছে। এবার অন্য প্রজেক্ট বেছে ‘পেস্ট’ চাপুন।");
+                                                   }
+  async function paste() {
+  if (!clip) throw new Error("ক্লিপবোর্ড খালি");
+  const pid = pidNow(), over = $("overwrite").checked;
+  let base = "";
+  if (clip.mode !== "db") {
+    base = $("path").value.trim().replace(/^\/|\/$/g, "");
+    if (!base || base.split("/").length % 2 === 0) throw new Error("কোন কালেকশনে পেস্ট করবেন, পাথ ঘরে লিখুন");
+    base += "/";
+  }
+  if (!confirm(`${pid} → ${base || "ডাটাবেসের রুট"} এ ${clip.items.length}টা ডকুমেন্ট পেস্ট করবেন?${over ? " একই ID ওভাররাইট হবে।" : ""}`)) return;
+  let done = 0, skipped = 0;
+  for (const item of clip.items) {
+    try {
+      await api(url(pid, base + item.path) + (over ? "" : "?currentDocument.exists=false"), "PATCH", { fields: retargetMap(item.fields, pid) });
+      say(`পেস্ট হচ্ছে… ${++done}/${clip.items.length}`);
+    } catch (e) {
+      if (!over && e.status === 409) skipped++;
+      else throw new Error(`${done}টা পেস্ট হওয়ার পর থেমেছে: ${e.message}`);
+    }
+  }
+  say(`${done}টা পেস্ট হয়েছে, ${skipped}টা আগে থেকেই ছিল`);
+}
+
+function parseConfig(text) {
+  const c = {};
+  for (const [, k, v] of text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)) c[k] = v;
+  if (!c.apiKey || !c.projectId) throw new Error("কনফিগে apiKey আর projectId পাওয়া যায়নি");
+  return c;
+}
+function reset() {
+  shown = null; rows = [];
+  $("docs").textContent = ""; $("subs").textContent = ""; $("list").textContent = ""; $("path").value = "";
+}
+function listProjects() {
+  for (const id of ["hub", "projects"]) {
+    const old = $(id).value;
+    $(id).replaceChildren(...projects.map(p => new Option(`${p.name} (${p.config.projectId})`, p.name)));
+    if (projects.some(p => p.name === old)) $(id).value = old;
+  }
+}
+function run(fn) {
+  return async () => {
+    if (busy) return say("আগের কাজটা শেষ হোক…");
+    busy = true;
+    try { await fn(); } catch (e) { say(e.message); }
+    busy = false;
+  };
+}
+
+$("login").onclick = run(async () => {
+  const p = need($("hub").value);
+  const app = A.getApps().find(a => a.name === p.name) || A.initializeApp(p.config, p.name);
+  const provider = new U.GoogleAuthProvider();
+  provider.addScope("https://www.googleapis.com/auth/datastore");
+  const result = await U.signInWithPopup(U.getAuth(app), provider);
+  token = U.GoogleAuthProvider.credentialFromResult(result).accessToken;
+  $("who").textContent = "লগইন: " + result.user.email;
+  say("লগইন হয়েছে");
+});
+$("saveProject").onclick = run(() => {
+  const name = $("pname").value.trim();
+  if (!name) throw new Error("প্রজেক্টের একটা নাম দিন");
+  if (projects.some(p => p.name === name)) throw new Error("এই নাম আগে থেকেই আছে");
+  projects.push({ name, config: parseConfig($("config").value) });
+  store(); $("pname").value = $("config").value = ""; listProjects(); say("কনফিগ সেভ হয়েছে");
+});
+$("removeProject").onclick = run(() => {
+  const name = $("projects").value;
+  if (!name || !confirm(`“${name}” কনফিগ মুছবেন? ডাটাবেসের ডাটা থাকবে।`)) return;
+  projects = projects.filter(p => p.name !== name);
+  store(); listProjects(); reset();
+});
+$("projects").onchange = reset;
+$("cols").onclick = run(showCollections);
+$("load").onclick = run(() => open(pidNow(), $("path").value.trim().replace(/^\/|\/$/g, "")));
+$("add").onclick = run(() => openEditor(null));
+$("saveDoc").onclick = saveDoc;
+$("close").onclick = () => $("editor").close();
+$("copyDb").onclick = run(() => copy("db"));
+$("copyCol").onclick = run(() => copy("col"));
+$("copySel").onclick = run(() => copy("sel"));
+$("paste").onclick = run(paste);
+$("delSel").onclick = run(() => remove(rows.filter(r => r.box.checked)));
+$("search").oninput = render;
+$("addField").onclick = () => addField();
+$("openSet").onclick = () => $("settings").showModal();
+$("closeSet").onclick = () => $("settings").close();
+$("menu").onclick = () => document.body.classList.toggle("nav");
+listProjects();
+if (!projects.length) $("settings").showModal();
+</script>
+</body>
+</html>
+  
